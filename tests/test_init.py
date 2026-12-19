@@ -313,6 +313,43 @@ async def test_play_media_video(hass: HomeAssistant, mock_scan, mock_atv) -> Non
         )
 
 
+async def test_stop_video_pauses_before_closing(
+    hass: HomeAssistant, mock_scan, mock_atv
+) -> None:
+    """Stopping a video sends the pause before the session is closed."""
+    mock_atv.power.power_state = PowerState.On
+    await _setup(hass)
+    with patch(
+        "custom_components.apple_homeview.media_player.HomeViewVideoSession"
+    ) as session_cls:
+        session = session_cls.return_value
+        session.is_open = True
+        session.start = AsyncMock()
+        session.play = AsyncMock()
+        session.request_playback_info = AsyncMock()
+
+        async def _stop() -> None:
+            # close() drops the connection, so stop() must run before it.
+            session.close.assert_not_called()
+
+        session.stop = AsyncMock(side_effect=_stop)
+        await hass.services.async_call(
+            "media_player",
+            "play_media",
+            {
+                "entity_id": ENTITY_ID,
+                "media_content_id": "http://example.invalid/movie.mp4",
+                "media_content_type": "video",
+            },
+            blocking=True,
+        )
+        await hass.services.async_call(
+            "media_player", "media_stop", {"entity_id": ENTITY_ID}, blocking=True
+        )
+        session.stop.assert_awaited_once()
+        session.close.assert_called()
+
+
 async def test_play_media_video_needs_url(
     hass: HomeAssistant, mock_scan, mock_atv
 ) -> None:

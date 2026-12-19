@@ -293,8 +293,10 @@ class HomeViewMediaPlayer(
     async def _async_stop_video(self) -> None:
         if self._video is not None:
             session = self._video
-            self._async_close_video()
+            # Pause while the session is still open; closing it first would
+            # leave stop() nothing to send the pause on.
             await session.stop()
+            self._async_close_video()
 
     @callback
     def _async_close_video(self) -> None:
